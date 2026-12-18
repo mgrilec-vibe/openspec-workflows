@@ -1,10 +1,10 @@
 ---
 name: agy-image-generation
-description: Generates and verifies one image file through the local Antigravity `agy` CLI when a user requests a single new local image asset. Use for single prompt-to-image generation with a returned local file path; do not use for image analysis, image edits, reference images, batch requests, or providers other than agy.
+description: Generate one new local image with Antigravity (`agy`), with optional file format, exact pixel dimensions, or background transparency. Exclude edits, reference images, analysis, batches, and other providers.
 license: MIT
 metadata:
   author: openspec-workflows
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Generate Images with agy
@@ -13,26 +13,46 @@ Use the OMP `agy_generate_image` custom tool to generate one new image through t
 
 ## Preconditions
 
-- `agy` is installed and authenticated on the local machine.
+- Install `agy` and `file` locally. Authenticate `agy`.
+- For dimension or transparency checks, make the ImageMagick `magick` command available on `PATH`.
 - The OMP custom tool at `.omp/tools/agy_generate_image.ts` is discoverable in the current session. Restart OMP after adding the tool if it was not loaded at session start.
 - The requested work is one new image. This workflow does not support edits, reference images, or batches.
 
 ## Inputs and output
 
-- **Input:** a concise visual brief: subject, action, scene, composition, lighting, style, and any required readable text.
-- **Output:** one verified absolute JPEG, PNG, or WebP file path returned by `agy`.
+Pass the visual brief in `prompt`. Use separate fields for output requirements. Omit settings the user did not specify.
+
+| Field | Value |
+| --- | --- |
+| `format` | `jpeg`, `png`, or `webp`. Use `jpeg` for JPG. |
+| `width`, `height` | Exact pixel dimensions. Supply both as positive integers. Keep aspect ratios without exact dimensions in `prompt`. |
+| `transparent` | `true` for a transparent background or `false` for fully opaque pixels. If omitted, either is acceptable. |
+
+If `transparent` is `true` and `format` is absent, the tool requests PNG. For transparent JPEG requests, ask the user to choose PNG or WebP before generation.
+
+Example: a transparent 32×32 sprite.
+
+```json
+{
+  "prompt": "Pixel art of a cyberpunk hacker sitting cross-legged on the floor and typing on a laptop.",
+  "format": "png",
+  "width": 32,
+  "height": 32,
+  "transparent": true
+}
+```
 
 ## Procedure
 
 1. Reduce the user's request to a single image brief. Preserve explicit visual constraints; do not invent brand assets, people, text, or reference imagery.
-2. Call `agy_generate_image` with that brief as `prompt`.
-3. Use only the verified path returned by the tool as the generated asset. Do not infer an asset path from conversational output.
-4. Inspect the returned image before claiming it satisfies the brief. Use the available image-reading or image-inspection capability; check the requested subject, composition, visible text, and obvious artifacts.
-5. Report the verified path and a brief result summary. Do not claim that an image was generated when the tool failed or when no verified path was returned.
+2. Call `agy_generate_image` with the brief and the requested output fields.
+3. Open only the verified absolute path from the tool result.
+4. Check the subject, composition, readable text, and visible artifacts. For transparency, check that the transparent pixels surround the subject. The tool checks alpha values, not their location.
+5. Report the path and the result of the visual check.
 
 ## Failure handling
 
-- The tool validates the CLI output and returned file. Do not bypass it by manually treating conversational output as a generated-asset path.
+- If the file fails a format, dimension, or transparency check, report the mismatch. Do not deliver the rejected file.
 - If the tool returns an error, report that error. Do not fabricate an asset or silently substitute another provider.
 - Do not use `agy --output-format json` for this workflow: the observed CLI session returned conversational prose rather than JSON.
 - If the requested work needs an edit, reference image, batch, or provider-specific capability, explain that this skill does not support it and use an appropriate workflow instead.
